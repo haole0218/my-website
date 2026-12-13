@@ -15,6 +15,29 @@ jobs:
       - run: npm run build
       - run: npx cap add ios
       - run: npx cap sync ios
+      - name: Configure background audio
+        run: |
+          python3 - <<'PYCODE'
+          import plistlib
+          from pathlib import Path
+          p = Path('ios/App/App/Info.plist')
+          with p.open('rb') as f:
+              info = plistlib.load(f)
+          modes = info.setdefault('UIBackgroundModes', [])
+          if 'audio' not in modes:
+              modes.append('audio')
+          with p.open('wb') as f:
+              plistlib.dump(info, f)
+          p = Path('ios/App/App/AppDelegate.swift')
+          s = p.read_text()
+          if 'import AVFoundation' not in s:
+              s = 'import AVFoundation\n' + s
+          marker = 'didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {'
+          if marker not in s:
+              raise RuntimeError('AppDelegate launch method not found')
+          s = s.replace(marker, marker + '\n        do {\n            try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)\n        } catch {\n            NSLog("Audio session setup failed: \(error)")\n        }', 1)
+          p.write_text(s)
+          PYCODE
       - name: Compile unsigned app
         run: |
           xcodebuild -workspace ios/App/App.xcworkspace -scheme App -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/build" IPHONEOS_DEPLOYMENT_TARGET=15.0 CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
