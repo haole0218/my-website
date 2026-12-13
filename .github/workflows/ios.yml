@@ -38,6 +38,20 @@ jobs:
           s = s.replace(marker, marker + '\n        do {\n            try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)\n        } catch {\n            NSLog("Audio session setup failed: \(error)")\n        }', 1)
           p.write_text(s)
           PYCODE
+      - name: Set app icon
+        run: |
+          python3 - <<'PYCODE'
+          import json, subprocess
+          from pathlib import Path
+          p = Path('ios/App/App/Assets.xcassets/AppIcon.appiconset')
+          data = json.loads((p/'Contents.json').read_text())
+          for item in data['images']:
+              name = item.get('filename')
+              if not name:
+                  continue
+              size = round(float(item.get('size','1024x1024').split('x')[0]) * float(item.get('scale','1x').rstrip('x')))
+              subprocess.run(['sips','-z',str(size),str(size),'music-icon.png','--out',str(p/name)],check=True)
+          PYCODE
       - name: Compile unsigned app
         run: |
           xcodebuild -workspace ios/App/App.xcworkspace -scheme App -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/build" IPHONEOS_DEPLOYMENT_TARGET=15.0 CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
