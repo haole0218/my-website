@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>我的音乐播放器</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -439,6 +439,13 @@
     .ctrl-btn { width: 34px; height: 34px; }
     .ctrl-btn.primary { width: 40px; height: 40px; }
   }
+</style>
+<style>
+html { color-scheme: dark; background: #0f0f1a; }
+body { padding-top: env(safe-area-inset-top); padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+.player-bar { padding-bottom: calc(16px + env(safe-area-inset-bottom)); padding-left: calc(18px + env(safe-area-inset-left)); padding-right: calc(18px + env(safe-area-inset-right)); }
+.toast { top: calc(24px + env(safe-area-inset-top)); }
+.back-to-top { bottom: calc(170px + env(safe-area-inset-bottom)); }
 </style>
 </head>
 <body>
@@ -2851,6 +2858,31 @@ console.log('%c音乐播放器 v23.0 · 无损音质版', 'color:#1db954;font-we
 console.log('新增：🎚️ 音质增强（EQ + 压缩）+ 无损音源（FLAC）');
 console.log('音质降级链：FLAC 999 → 320K → 192K → 128K');
 console.log('管理员入口：连点标题 5 次后进入本地管理员验证');
+
+// V3: use the system media session where WebKit supports it.
+(() => {
+  if (!('mediaSession' in navigator)) return;
+  const ms = navigator.mediaSession;
+  const action = (name, fn) => { try { ms.setActionHandler(name, fn); } catch (_) {} };
+  action('play', () => audio.play().catch(() => {}));
+  action('pause', () => audio.pause());
+  action('nexttrack', () => playNext(false));
+  action('previoustrack', () => playPrev());
+  action('seekto', e => { if (Number.isFinite(e.seekTime) && Number.isFinite(audio.duration)) audio.currentTime = Math.max(0, Math.min(audio.duration, e.seekTime)); });
+  action('seekbackward', e => { audio.currentTime = Math.max(0, audio.currentTime - (e.seekOffset || 10)); });
+  action('seekforward', e => { if (Number.isFinite(audio.duration)) audio.currentTime = Math.min(audio.duration, audio.currentTime + (e.seekOffset || 10)); });
+  function position() { try { if (Number.isFinite(audio.duration) && audio.duration > 0) ms.setPositionState({duration: audio.duration, playbackRate: audio.playbackRate, position: Math.max(0, Math.min(audio.duration, audio.currentTime))}); } catch (_) {} }
+  audio.addEventListener('playing', () => {
+    if (currentSong && typeof MediaMetadata !== 'undefined') {
+      try { ms.metadata = new MediaMetadata({title: currentSong.name, artist: currentSong.artist.join(' / '), artwork: [{src: new URL('music-icon.png', document.baseURI).href, sizes:'1024x1024', type:'image/png'}]}); } catch (_) {}
+    }
+    ms.playbackState = 'playing'; position();
+  });
+  audio.addEventListener('pause', () => { ms.playbackState = 'paused'; position(); });
+  audio.addEventListener('ended', () => { ms.playbackState = 'none'; });
+  ['loadedmetadata','seeked','ratechange','timeupdate'].forEach(e => audio.addEventListener(e, position));
+})();
+
 </script>
  
 <!-- 版权与接口来源说明 -->
